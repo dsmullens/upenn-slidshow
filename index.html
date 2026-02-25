@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>UPenn Live Slideshow</title>
+
+<style>
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+img {
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 1s ease;
+}
+
+img.show {
+  opacity: 1;
+}
+
+#caption {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 12px;
+  font-size: 14px;
+  color: white;
+  background: linear-gradient(to top, rgba(0,0,0,.75), rgba(0,0,0,0));
+}
+</style>
+</head>
+
+<body>
+<div id="stage">
+  <img id="slide" />
+</div>
+<div id="caption"></div>
+
+<script>
+// ---------- SETTINGS ----------
+const FLICKR_FEED =
+"https://api.allorigins.win/raw?url=" +
+encodeURIComponent(
+  "https://www.flickr.com/services/feeds/groups_pool.gne?id=1023213@N24&format=atom"
+);
+
+const ROTATE_MS = 10000;      // 10 seconds per image
+const REFRESH_MS = 300000;    // refresh feed every 5 minutes
+// --------------------------------
+
+let photos = [];
+let index = 0;
+
+function parseFeed(xmlText) {
+  const parser = new DOMParser();
+  const xml = parser.parseFromString(xmlText, "application/xml");
+  const entries = [...xml.querySelectorAll("entry")];
+
+  return entries.map(entry => {
+    const title = entry.querySelector("title")?.textContent ?? "";
+    const link = [...entry.querySelectorAll("link")]
+      .find(l => l.getAttribute("rel") === "enclosure")
+      ?.getAttribute("href");
+
+    return { title, link };
+  }).filter(p => p.link);
+}
+
+async function loadFeed() {
+  const res = await fetch(FLICKR_FEED, { cache: "no-store" });
+  const text = await res.text();
+  photos = parseFeed(text);
+}
+
+function showNext() {
+  if (!photos.length) return;
+
+  const photo = photos[index];
+  const img = document.getElementById("slide");
+  const caption = document.getElementById("caption");
+
+  const preload = new Image();
+  preload.onload = () => {
+    img.classList.remove("show");
+    setTimeout(() => {
+      img.src = photo.link;
+      caption.textContent = photo.title;
+      img.classList.add("show");
+    }, 50);
+  };
+
+  preload.src = photo.link;
+  index = (index + 1) % photos.length;
+}
+
+async function start() {
+  await loadFeed();
+  showNext();
+  setInterval(showNext, ROTATE_MS);
+  setInterval(loadFeed, REFRESH_MS);
+
+  // Click anywhere for fullscreen
+  document.body.addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen();
+    }
+  });
+}
+
+start();
+</script>
+</body>
+</html>
